@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dulce Sabor — Programa de Puntos</title>
+  <meta name="description" content="Dulce Sabor: crea tu cuenta, obtiene tu código de barras y acumula 1 punto por cada $10 pesos de compra."/>
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root{ --amarillo:#FFE8A3; --azul:#A7D3F2; --rosa:#FFC1D6; --morado:#CBB3E3; --texto:#3a3a3a; --blanco:#ffffff; --oscuro:#2a2a2a; }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;color:var(--texto);background:linear-gradient(120deg,var(--rosa),var(--azul)) fixed}
+    .wrap{max-width:1100px;margin:0 auto;padding:24px}
+    .hero{background:linear-gradient(135deg,var(--amarillo),var(--morado));border-radius:24px;padding:28px 22px;box-shadow:0 10px 30px rgba(0,0,0,.08)}
+    h1{margin:0 0 6px 0;font-size:30px}
+    .sub{opacity:.9;margin:0 0 14px 0}
+    .pill{display:inline-flex;gap:8px;align-items:center;background:var(--blanco);border-radius:999px;padding:8px 12px;font-size:14px;box-shadow:0 6px 16px rgba(0,0,0,.06)}
+    .tabs{display:flex;gap:12px;margin:16px 0}
+    .tab-btn{border:0;background:var(--blanco);padding:10px 14px;border-radius:999px;cursor:pointer;box-shadow:0 6px 16px rgba(0,0,0,.06);font-weight:600}
+    .tab-btn.active{outline:3px solid rgba(0,0,0,.08)}
+    .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+    .card{grid-column:span 12;background:var(--blanco);border-radius:18px;box-shadow:0 10px 26px rgba(0,0,0,.08);padding:18px}
+    @media(min-width:880px){.card.half{grid-column:span 6}}
+    label{font-weight:600;display:block;margin:10px 0 6px}
+    input,button,select{width:100%;padding:10px 12px;border-radius:12px;border:1px solid #ddd;font-size:15px}
+    button{cursor:pointer;border:0;background:var(--morado);color:#271a2f;font-weight:800;box-shadow:0 6px 16px rgba(0,0,0,.08)}
+    button.secondary{background:var(--azul);}
+    button.warn{background:#ffd1d1}
+    .muted{color:#666;font-size:14px}
+    .table{width:100%;border-collapse:separate;border-spacing:0 10px}
+    .table th{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:#666;text-align:left}
+    .row{background:var(--blanco);box-shadow:0 6px 16px rgba(0,0,0,.06)}
+    .row td{padding:12px;border-top:1px solid #eee;border-bottom:1px solid #eee}
+    .flex{display:flex;gap:10px;flex-wrap:wrap}
+    .right{display:flex;justify-content:flex-end}
+    .badge{display:inline-block;background:var(--amarillo);padding:6px 10px;border-radius:999px;font-weight:700}
+    .note{background:var(--rosa);border-left:6px solid var(--morado);padding:10px;border-radius:12px}
+    .ok{color:#0a7c2f;font-weight:700}
+    .err{color:#b00020;font-weight:700}
+    .hide{display:none}
+    .barcode-box{display:flex;flex-direction:column;align-items:center;gap:8px}
+    code{background:#f5f5f5;padding:4px 6px;border-radius:6px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <div class="pill">💜 Dulce Sabor — Programa de fidelidad</div>
+      <h1>Acumula <span class="badge">1 punto</span> por cada <span class="badge">$10 pesos</span> de compra</h1>
+      <p class="sub">Crea tu cuenta, descarga tu código de barras y consulta tus puntos. ¡Todo desde esta página!</p>
+      <div class="tabs">
+        <button class="tab-btn active" id="tabCliente">Página del cliente</button>
+        <button class="tab-btn" id="tabAdmin">Administrador</button>
+      </div>
+    </div>
+
+    <!-- CLIENTE -->
+    <section id="cliente">
+      <div class="grid" style="margin-top:16px;">
+        <div class="card half">
+          <h2>Crear cuenta</h2>
+          <p class="muted">Completa tus datos. Se generará un código de barras único para que acumules puntos.</p>
+          <form id="formRegistro" autocomplete="off">
+            <label>Nombre completo</label>
+            <input type="text" id="rNombre" required placeholder="Ej. Ana López" />
+            <label>Usuario de Instagram</label>
+            <input type="text" id="rInsta" required placeholder="@usuario" />
+            <label>Teléfono</label>
+            <input type="tel" id="rTel" required placeholder="10 dígitos" />
+            <div class="flex">
+              <button type="submit" id="btnCrear">Crear cuenta + código</button>
+              <button type="button" class="secondary" id="btnLimpiarReg">Limpiar</button>
+            </div>
+          </form>
+          <div id="registroOk" class="note hide" style="margin-top:12px"></div>
+        </div>
+
+        <div class="card half">
+          <h2>Tu código de barras</h2>
+          <p class="muted">Guárdalo para que te sumen puntos en caja. Puedes descargarlo o imprimirlo.</p>
+          <div class="barcode-box">
+            <svg id="barcodeSVG"></svg>
+            <div id="codigoTexto" class="muted"></div>
+            <div class="flex">
+              <button id="btnDescargarCodigo">Descargar PNG</button>
+              <button id="btnImprimirCodigo" class="secondary">Imprimir</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Consultar puntos</h2>
+          <p class="muted">Escribe tu <b>código de barras</b> (12 dígitos) y presiona Consultar.</p>
+          <div class="flex">
+            <input type="text" id="cBuscar" placeholder="Escribe tu código de barras" />
+            <button id="cBtn">Consultar</button>
+          </div>
+          <p id="cResultado" style="margin-top:10px"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ADMIN -->
+    <section id="admin" class="hide">
+      <div class="card">
+        <h2>Acceso administrador</h2>
+        <div class="flex">
+          <input type="password" id="adminPass" placeholder="Contraseña" />
+          <button id="btnLoginAdmin">Entrar</button>
+        </div>
+        <p class="muted" style="margin-top:8px">Contraseña actual: <code>Reparaci0n06</code></p>
+      </div>
+
+      <div class="card hide" id="adminPanel">
+        <div class="flex" style="justify-content:space-between;align-items:center">
+          <h2>Clientes y puntos</h2>
+          <div class="flex">
+            <button id="btnExportar" class="secondary">Exportar a Excel</button>
+            <input type="file" id="fileImport" accept=".xlsx,.xls" style="display:none" />
+            <button id="btnImportar" class="warn">Importar Excel</button>
+          </div>
+        </div>
+        <div class="flex" style="margin:8px 0 16px 0">
+          <input type="text" id="filtro" placeholder="Filtrar por nombre, Instagram o código" />
+          <button id="btnLimpiarFiltro" class="secondary">Limpiar filtro</button>
+        </div>
+        <div style="overflow:auto">
+          <table class="table" id="tablaClientes">
+            <thead>
+              <tr>
+                <th>Código</th>
+                <th>Nombre</th>
+                <th>Instagram</th>
+                <th>Teléfono</th>
+                <th>Puntos</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card hide" id="abonosCard" style="margin-top:16px">
+        <h2>Abonar puntos</h2>
+        <p class="muted">Regla: <b>1 punto por cada $10 MXN</b> de compra (se usa floor(total/10)).</p>
+        <div class="grid">
+          <div class="half card" style="box-shadow:none;padding:0">
+            <label>Código de barras del cliente</label>
+            <input type="text" id="aCodigo" placeholder="Ej. 123456789012" />
+            <label>Total de la compra (MXN)</label>
+            <input type="number" min="0" step="0.01" id="aTotal" placeholder="Ej. 250" />
+            <div class="flex" style="margin-top:10px">
+              <button id="btnAbonar">Abonar</button>
+              <button id="btnResetAbono" class="secondary">Limpiar</button>
+            </div>
+            <p id="aResultado" style="margin-top:10px"></p>
+          </div>
+          <div class="half card" style="box-shadow:none;padding:0">
+            <div class="note">
+              <strong>Información al cliente:</strong><br/>
+              En Dulce Sabor <b>abonas 1 punto por cada $10 pesos</b> de compra. Presenta tu código en caja para sumar puntos.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="muted" style="margin:28px 0;text-align:center">© <span id="year"></span> Dulce Sabor · Sitio demo sin servidor (datos en este navegador)</div>
+  </div>
+
+  <script>
+    // ======== CONFIG ========
+    const LS_KEY = 'dulcesabor_clientes_v1';
+    const ADMIN_PASS = 'Reparaci0n06'; // contraseña solicitada
+
+    // ======== UTILIDADES ========
+    function uid12(){
+      let code;
+      const existing = getAll();
+      do {
+        code = Array.from({length:12}, ()=> Math.floor(Math.random()*10)).join('');
+      } while (existing.some(c => String(c.barcode) === String(code)));
+      return code;
+    }
+
+    function getAll(){
+      try { return JSON.parse(localStorage.getItem(LS_KEY) || '[]'); }
+      catch(e){ return []; }
+    }
+    function saveAll(arr){ localStorage.setItem(LS_KEY, JSON.stringify(arr)); }
+
+    function addClient({nombre,insta,telefono}){
+      const clientes = getAll();
+      const barcode = uid12();
+      const nuevo = { barcode, nombre, insta, telefono, puntos:0, creado: new Date().toISOString() };
+      clientes.push(nuevo);
+      saveAll(clientes);
+      return nuevo;
+    }
+
+    function findByBarcode(code){
+      if(!code) return null;
+      return getAll().find(c => String(c.barcode) === String(code));
+    }
+
+    function updatePoints(barcode, pointsToAdd){
+      const clientes = getAll();
+      const idx = clientes.findIndex(c=> String(c.barcode)===String(barcode));
+      if(idx===-1) return false;
+      clientes[idx].puntos = (parseInt(clientes[idx].puntos||0,10) + parseInt(pointsToAdd||0,10));
+      saveAll(clientes);
+      return clientes[idx];
+    }
+
+    // ======== UI: TABS ========
+    const tabCliente = document.getElementById('tabCliente');
+    const tabAdmin = document.getElementById('tabAdmin');
+    const secCliente = document.getElementById('cliente');
+    const secAdmin = document.getElementById('admin');
+
+    tabCliente.addEventListener('click', ()=>{
+      tabCliente.classList.add('active');
+      tabAdmin.classList.remove('active');
+      secCliente.classList.remove('hide');
+      secAdmin.classList.add('hide');
+    });
+    tabAdmin.addEventListener('click', ()=>{
+      tabAdmin.classList.add('active');
+      tabCliente.classList.remove('active');
+      secAdmin.classList.remove('hide');
+      secCliente.classList.add('hide');
+    });
+
+    document.getElementById('year').textContent = new Date().getFullYear();
+
+    // ======== BARCODES ========
+    let svg = document.getElementById('barcodeSVG');
+    const codigoTexto = document.getElementById('codigoTexto');
+
+    function renderBarcode(code){
+      if(!code) return;
+      try {
+        const newSvg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+        newSvg.id = 'barcodeSVG';
+        svg.parentNode.replaceChild(newSvg, svg);
+        svg = newSvg;
+      } catch(e){
+        svg.innerHTML = '';
+      }
+      try {
+        JsBarcode(svg, String(code), {format:'code128', width:2, height:80, displayValue:true, fontSize:16});
+      } catch(e) {
+        console.error('JsBarcode error:', e);
+      }
+      codigoTexto.textContent = `Código: ${code}`;
+    }
+
+    // ======== REGISTRO CLIENTE ========
+    const formRegistro = document.getElementById('formRegistro');
+    const rNombre = document.getElementById('rNombre');
+    const rInsta = document.getElementById('rInsta');
+    const rTel = document.getElementById('rTel');
+    const registroOk = document.getElementById('registroOk');
+
+    formRegistro.addEventListener('submit', (e)=>{
+      e.preventDefault();
+      const nombre = rNombre.value.trim();
+      const insta = rInsta.value.trim();
+      const telefono = rTel.value.trim();
+      if(!nombre || !insta || !telefono){
+        registroOk.classList.remove('hide');
+        registroOk.className = 'note';
+        registroOk.innerHTML = '<span class="err">Completa todos los campos.</span>';
+        return;
+      }
+      const nuevo = addClient({nombre,insta,telefono});
+      renderBarcode(nuevo.barcode);
+      registroOk.classList.remove('hide');
+      registroOk.className = 'note';
+      registroOk.innerHTML = `Cuenta creada ✅. <b>${nuevo.nombre}</b> — ${nuevo.insta}. Tu código es <code>${nuevo.barcode}</code>. <br><small>Recuerda: 1 punto por cada $10 pesos de compra.</small>`;
+      formRegistro.reset();
+      rNombre.focus();
+      // Si el admin está activo, actualiza tabla
+      drawTable();
+    });
+
+    document.getElementById('btnLimpiarReg').addEventListener('click', ()=>{
+      formRegistro.reset();
+      registroOk.classList.add('hide');
+      codigoTexto.textContent='';
+      svg.innerHTML='';
+    });
+
+    // Descargar PNG del código
+    document.getElementById('btnDescargarCodigo').addEventListener('click', ()=>{
+      if(!svg || !svg.innerHTML.trim()){ alert('Primero genera tu código.'); return; }
+      const xml = new XMLSerializer().serializeToString(svg);
+      const svg64 = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(xml)));
+      const img = new Image();
+      img.onload = function(){
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width; canvas.height = img.height;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.drawImage(img,0,0);
+        const url = canvas.toDataURL('image/png');
+        const a = document.createElement('a');
+        a.href = url; a.download = 'codigo_dulcesabor.png'; a.click();
+      };
+      img.src = svg64;
+    });
+
+    // Imprimir
+    document.getElementById('btnImprimirCodigo').addEventListener('click', ()=>{
+      if(!svg || !svg.innerHTML.trim()){ alert('Primero genera tu código.'); return; }
+      const w = window.open('', 'printWin');
+      const xml = new XMLSerializer().serializeToString(svg);
+      w.document.write(`<!doctype html><title>Imprimir Código</title><img src="data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(xml)))}" />`);
+      w.document.close(); w.focus(); w.print(); w.close();
+    });
+
+    // ======== CONSULTAR PUNTOS CLIENTE ========
+    document.getElementById('cBtn').addEventListener('click', ()=>{
+      const code = document.getElementById('cBuscar').value.trim();
+      const p = document.getElementById('cResultado');
+      if(!code){ p.innerHTML = '<span class="err">Escribe un código.</span>'; return; }
+      const c = findByBarcode(code);
+      if(!c){ p.innerHTML = '<span class="err">No se encontró el código.</span>'; return; }
+      p.innerHTML = `Cliente: <b>${c.nombre}</b> (${c.insta}) · Puntos: <b>${c.puntos}</b>`;
+      renderBarcode(c.barcode);
+    });
+
+    // ======== ADMIN LOGIN ========
+    const adminPass = document.getElementById('adminPass');
+    const btnLoginAdmin = document.getElementById('btnLoginAdmin');
+    const adminPanel = document.getElementById('adminPanel');
+    const abonosCard = document.getElementById('abonosCard');
+
+    btnLoginAdmin.addEventListener('click', ()=>{
+      if(adminPass.value === ADMIN_PASS){
+        adminPanel.classList.remove('hide');
+        abonosCard.classList.remove('hide');
+        drawTable();
+        adminPass.value = '';
+        tabAdmin.classList.add('active');
+        tabCliente.classList.remove('active');
+        secAdmin.classList.remove('hide');
+        secCliente.classList.add('hide');
+      } else {
+        alert('Contraseña incorrecta');
+      }
+    });
+
+    // ======== TABLA CLIENTES ========
+    const tbody = document.querySelector('#tablaClientes tbody');
+    const filtro = document.getElementById('filtro');
+    document.getElementById('btnLimpiarFiltro').addEventListener('click', ()=>{ filtro.value=''; drawTable(); });
+
+    function drawTable(){
+      const q = (filtro.value || '').toLowerCase();
+      const list = getAll().filter(c => !q ||
+        (c.nombre && c.nombre.toLowerCase().includes(q)) ||
+        (c.insta && c.insta.toLowerCase().includes(q)) ||
+        (c.barcode && String(c.barcode).includes(q))
+      );
+      tbody.innerHTML = '';
+      list.forEach(c =>{
+        const tr = document.createElement('tr');
+        tr.className = 'row';
+        tr.innerHTML = `
+          <td><code>${c.barcode}</code></td>
+          <td>${escapeHtml(c.nombre||'')}</td>
+          <td>${escapeHtml(c.insta||'')}</td>
+          <td>${escapeHtml(c.telefono||'')}</td>
+          <td><b>${c.puntos||0}</b></td>`;
+        tbody.appendChild(tr);
+      });
+    }
+    filtro.addEventListener('input', drawTable);
+
+    // simple escapa para evitar inyección al renderizar texto
+    function escapeHtml(str){
+      return String(str).replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[s]));
+    }
+
+    // ======== ABONAR PUNTOS ========
+    const aCodigo = document.getElementById('aCodigo');
+    const aTotal = document.getElementById('aTotal');
+    const aResultado = document.getElementById('aResultado');
+
+    document.getElementById('btnAbonar').addEventListener('click', ()=>{
+      const code = aCodigo.value.trim();
+      const total = parseFloat(aTotal.value || '0');
+      if(!code || !(total>=0)) { aResultado.innerHTML = '<span class="err">Completa los campos.</span>'; return; }
+      const cliente = findByBarcode(code);
+      if(!cliente){ aResultado.innerHTML = '<span class="err">Cliente no encontrado.</span>'; return; }
+      const puntos = Math.floor(total/10);
+      if(puntos <= 0){ aResultado.innerHTML = `<span class="err">No hay puntos para abonar (se requiere mínimo $10 para 1 punto).</span>`; return; }
+      const updated = updatePoints(code, puntos);
+      if(updated){
+        aResultado.innerHTML = `<span class="ok">Se abonaron ${puntos} puntos a ${updated.nombre}. Total ahora: ${updated.puntos}.</span>`;
+        drawTable();
+      } else {
+        aResultado.innerHTML = '<span class="err">No se pudo abonar.</span>';
+      }
+    });
+
+    document.getElementById('btnResetAbono').addEventListener('click', ()=>{
+      aCodigo.value=''; aTotal.value=''; aResultado.innerHTML='';
+    });
+
+    // ======== EXPORTAR / IMPORTAR EXCEL ========
+    document.getElementById('btnExportar').addEventListener('click', ()=>{
+      const data = getAll();
+      const rows = [
+        ['barcode','nombre','insta','telefono','puntos','creado']
+      ];
+      data.forEach(c=> rows.push([c.barcode,c.nombre,c.insta,c.telefono,c.puntos,c.creado]));
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      XLSX.utils.book_append_sheet(wb, ws, 'clientes');
+      XLSX.writeFile(wb, 'clientes_dulcesabor.xlsx');
+    });
+
+    const btnImportar = document.getElementById('btnImportar');
+    const fileImport = document.getElementById('fileImport');
+    btnImportar.addEventListener('click', ()=> fileImport.click());
+    fileImport.addEventListener('change', (ev)=>{
+      const f = ev.target.files[0]; if(!f) return;
+      const reader = new FileReader();
+      reader.onload = (e)=>{
+        const data = new Uint8Array(e.target.result);
+        const wb = XLSX.read(data, {type:'array'});
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const json = XLSX.utils.sheet_to_json(ws, {header:1});
+        const [headers, ...rows] = json;
+        const idx = {
+          barcode: headers.indexOf('barcode'),
+          nombre: headers.indexOf('nombre'),
+          insta: headers.indexOf('insta'),
+          telefono: headers.indexOf('telefono'),
+          puntos: headers.indexOf('puntos'),
+          creado: headers.indexOf('creado')
+        };
+        const out=[];
+        rows.forEach(r=>{
+          if(!r || r.length===0) return;
+          const obj={
+            barcode: String(r[idx.barcode]||'').trim(),
+            nombre: r[idx.nombre]||'',
+            insta: r[idx.insta]||'',
+            telefono: r[idx.telefono]||'',
+            puntos: parseInt(r[idx.puntos]||0,10),
+            creado: r[idx.creado]||new Date().toISOString()
+          };
+          if(obj.barcode) out.push(obj);
+        });
+        if(out.length){ saveAll(out); drawTable(); alert('Importación realizada.'); }
+        else alert('No se encontraron filas válidas.');
+      };
+      reader.readAsArrayBuffer(f);
+      ev.target.value='';
+    });
+
+    // ======== Inicialización ========
+    // Si hay clientes en localStorage, nada más.
+    // Si quieres reiniciar la DB: localStorage.removeItem('dulcesabor_clientes_v1')
+    (function init(){
+      // si quieres poblar con ejemplo descomenta estas líneas:
+      // if(getAll().length===0){ addClient({nombre:'Cliente demo',insta:'@demo',telefono:'0000000000'}); }
+      // drawTable no mostrar hasta login, pero mantenemos función disponible
+    })();
+
+  </script>
+</body>
+</html>
